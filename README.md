@@ -10,7 +10,7 @@ About
 [![Lint][lint-badge]][lint-link]
 
 nginx-json-status-module - nginx's connection and request counters, and the
-servers of every upstream, as one JSON object.
+servers of every upstream, as one JSON object or as Prometheus metrics.
 
 [build-test-badge]: https://github.com/sysadmin-labs/nginx-json-status-module/actions/workflows/build-test.yml/badge.svg
 [build-test-link]: https://github.com/sysadmin-labs/nginx-json-status-module/actions/workflows/build-test.yml
@@ -46,11 +46,14 @@ Configuration directives
 json_status
 -----------
 
-* **syntax**: `json_status;`
+* **syntax**: `json_status [json | prometheus];`
+* **default**: `json` when the argument is left out
 * **context**: location
 
-Answers the request with the status object.  Takes no arguments.  `GET` and
-`HEAD` are answered, anything else with `405`.
+Answers the request with the status, as the JSON object below or, with
+`prometheus`, in the Prometheus text exposition format, so the location can
+be scraped directly.  `GET` and `HEAD` are answered, anything else with
+`405`.  Any other argument is rejected when the configuration is read.
 
 Output
 ======
@@ -98,6 +101,45 @@ numbers would describe whichever worker happened to answer.  And without a
 zone the list is whatever the configured balancer put there, which is not
 something to read as a round robin peer list on the off chance.
 
+Prometheus
+----------
+
+`json_status prometheus;` answers with
+`Content-Type: text/plain; version=0.0.4; charset=utf-8`:
+
+```
+# HELP nginx_connections_active Active client connections, waiting ones included.
+# TYPE nginx_connections_active gauge
+nginx_connections_active 1
+...
+# HELP nginx_http_requests_total Client requests.
+# TYPE nginx_http_requests_total counter
+nginx_http_requests_total 6
+# HELP nginx_upstream_peer_up Whether the upstream peer is up (1) or marked down (0).
+# TYPE nginx_upstream_peer_up gauge
+nginx_upstream_peer_up{upstream="backend",server="127.0.0.1:8081",addr="127.0.0.1:8081",backup="false"} 1
+nginx_upstream_peer_up{upstream="backend",server="127.0.0.1:8082",addr="127.0.0.1:8082",backup="true"} 1
+...
+```
+
+| Metric | Type | From |
+|---|---|---|
+| `nginx_connections_active`, `_reading`, `_writing`, `_waiting` | gauge | `connections` |
+| `nginx_connections_accepted_total`, `_handled_total` | counter | `connections` |
+| `nginx_http_requests_total` | counter | `requests` |
+| `nginx_upstream_peer_up` | gauge | `down`, as 1 or 0 |
+| `nginx_upstream_peer_connections` | gauge | `conns` |
+| `nginx_upstream_peer_weight` | gauge | `weight` |
+| `nginx_upstream_peer_fails` | gauge | `fails` |
+
+The peer metrics carry the labels `upstream`, `server` (as configured),
+`addr` (as resolved) and `backup`, and follow the same rule as the JSON
+answer: only upstreams with a `zone`.  `fails` is a gauge, not a counter,
+because nginx sets it back to zero once `fail_timeout` has passed.  Every
+family is written with one `HELP` and one `TYPE` and its samples in one
+group, which is what the Prometheus parser insists on, and a quote,
+backslash or newline in a label value is escaped.
+
 Sample configuration
 ====================
 
@@ -114,6 +156,13 @@ http {
 
         location /status {
             json_status;
+
+            allow 127.0.0.1;
+            deny all;
+        }
+
+        location /metrics {
+            json_status prometheus;
 
             allow 127.0.0.1;
             deny all;

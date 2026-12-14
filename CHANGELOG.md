@@ -4,6 +4,23 @@ Newest first.  Dates are release dates.
 
 ## Unreleased
 
+### Added
+
+- `json_status prometheus;` answers the same numbers in the Prometheus text
+  exposition format, so the location can be scraped without an exporter in
+  between.  `json_status;` and `json_status json;` answer JSON as before.
+- Connection counts that rise and fall are gauges; accepted, handled and
+  requests only grow and are counters with `_total`.
+- Per peer of every zoned upstream: `nginx_upstream_peer_up`,
+  `_connections`, `_weight` and `_fails`, labelled with `upstream`,
+  `server`, `addr` and `backup`.  `fails` is a gauge, because nginx sets it
+  back to zero after `fail_timeout`.
+- Each family is written with one `HELP` and one `TYPE` and its samples in
+  one group, which the Prometheus parser requires; quotes, backslashes and
+  newlines in label values are escaped.
+- Any argument other than `json` or `prometheus` is rejected when the
+  configuration is read.
+
 ### Fixed
 
 - CI: the Test::Nginx cache is now keyed by the Perl build, not just by
