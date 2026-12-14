@@ -2,7 +2,7 @@
 
 Newest first.  Dates are release dates.
 
-## Unreleased
+## v0.2.0 (2026-12-14)
 
 ### Added
 
